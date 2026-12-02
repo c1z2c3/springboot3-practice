@@ -6,9 +6,12 @@ import com.czc.crud.dto.CourseCreateDTO;
 import com.czc.crud.entity.Course;
 import com.czc.crud.service.CourseService;
 import com.czc.crud.vo.CourseDetailVO;
+import com.czc.crud.vo.LessonVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 
 @RestController
@@ -57,12 +60,21 @@ public class CourseController {
         return Result.ok(courseService.detailVo(id));
     }
 
-
-
     @GetMapping("/{id}/detail-join")
     public Result<CourseDetailVO> detailVoByJoin(@PathVariable Long id) {
         return Result.ok(courseService.detailVoByJoin(id));
     }
+
+    @GetMapping("/{id}/lessons")
+    public Result<List<LessonVO>> lessons(@PathVariable Long id) {
+        return Result.ok(courseService.lessons(id));
+    }
+
+    @GetMapping("/{id}/lessons/{lessonId}")
+    public Result<LessonVO> lesson(@PathVariable Long id, @PathVariable Long lessonId) {
+        return Result.ok(courseService.lesson(id, lessonId));
+    }
+
 
 
 

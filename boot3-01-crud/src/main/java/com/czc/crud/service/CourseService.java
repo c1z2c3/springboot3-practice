@@ -20,12 +20,16 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import java.time.Duration;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
 
@@ -52,6 +56,7 @@ public class CourseService {
         c.setPrice(dto.getPrice());
         c.setStatus(dto.getStatus());
         courseMapper.insert(c);
+        evictPageCache();
         return c.getId();
     }
 
@@ -71,6 +76,7 @@ public class CourseService {
         c.setPrice(dto.getPrice());
         c.setStatus(dto.getStatus());
         courseMapper.updateById(c);
+        evictPageCache();
 
     }
 
@@ -78,6 +84,7 @@ public class CourseService {
     public void delete(Long id){
         detail(id);
         courseMapper.deleteById(id);
+        evictPageCache();
     }
 
     public PageResult<Course> page(int page, int size, Integer status, String keyword,
@@ -160,11 +167,41 @@ public class CourseService {
         return vo;
     }
 
+    public List<LessonVO> lessons(Long courseId) {
+        detail(courseId);
+        List<Lesson> list = lessonMapper.selectList(
+                new LambdaQueryWrapper<Lesson>()
+                        .eq(Lesson::getCourseId, courseId)
+                        .orderByAsc(Lesson::getSort));
+        return list.stream().map(LessonVO::from).toList();
+    }
+
+    public LessonVO lesson(Long courseId, Long lessonId) {
+        Lesson l = lessonMapper.selectById(lessonId);
+        if (l == null || !courseId.equals(l.getCourseId())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        return LessonVO.from(l);
+    }
+
     public CourseDetailVO detailVoByJoin(Long id) {
         CourseDetailVO vo = courseMapper.selectDetailById(id);
         if (vo == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
         return vo;
+    }
+
+    private void evictPageCache() {
+        Set<String> keys = new HashSet<>();
+        try (Cursor<String> cursor = redisTemplate.scan(
+                ScanOptions.scanOptions().match(PAGE_KEY_PREFIX + "*").count(200).build())) {
+            cursor.forEachRemaining(keys::add);
+            if (!keys.isEmpty()) {
+                redisTemplate.unlink(keys);
+            }
+        } catch (Exception e) {
+            log.warn("清理列表缓存失败，交给 TTL 兜底: {}", e.getMessage());
+        }
     }
 }
